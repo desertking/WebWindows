@@ -861,7 +861,9 @@ impl Op {
                 ..
             } => vec![*addr, *expected, *new],
             Op::MemCopy { dst, src, len } => vec![*dst, *src, *len],
-            Op::MemFill { dst, val, len } | Op::MemFillPattern { dst, val, len, .. } => vec![*dst, *val, *len],
+            Op::MemFill { dst, val, len } | Op::MemFillPattern { dst, val, len, .. } => {
+                vec![*dst, *val, *len]
+            }
             Op::CallHelper(_, args) => args.clone(),
             Op::RoundPc { single, value } => vec![*single, *value],
             Op::Math { a, b, .. } => vec![*a, *b],
@@ -889,7 +891,9 @@ impl Op {
                 ..
             } => vec![addr, expected, new],
             Op::MemCopy { dst, src, len } => vec![dst, src, len],
-            Op::MemFill { dst, val, len } | Op::MemFillPattern { dst, val, len, .. } => vec![dst, val, len],
+            Op::MemFill { dst, val, len } | Op::MemFillPattern { dst, val, len, .. } => {
+                vec![dst, val, len]
+            }
             Op::CallHelper(_, args) => args.iter_mut().collect(),
             Op::RoundPc { single, value } => vec![single, value],
             Op::Math { a, b, .. } => vec![a, b],
@@ -1415,7 +1419,12 @@ impl fmt::Display for Op {
                 VName(*val),
                 VName(*len)
             ),
-            Op::MemFillPattern { dst, val, len, size } => write!(
+            Op::MemFillPattern {
+                dst,
+                val,
+                len,
+                size,
+            } => write!(
                 f,
                 "memfill_pattern.{size} {}, {}, {}",
                 VName(*dst),

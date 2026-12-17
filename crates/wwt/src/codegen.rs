@@ -2863,7 +2863,12 @@ impl<'g, 'a> FnGen<'g, 'a> {
                     self.emit(W::End);
                 }
             }
-            Op::MemFillPattern { dst, val, len, size } => self.fill_pattern(*dst, *val, *len, *size),
+            Op::MemFillPattern {
+                dst,
+                val,
+                len,
+                size,
+            } => self.fill_pattern(*dst, *val, *len, *size),
             Op::MemCopy { dst, src, len } => {
                 // With 64-bit memory the code-write check needs the range
                 // checked (the store map covers the guest region only).
@@ -3174,7 +3179,11 @@ impl<'g, 'a> FnGen<'g, 'a> {
         self.emit(W::LocalSet(vectors_end));
 
         self.get(val);
-        self.emit(if size == 2 { W::I16x8Splat } else { W::I32x4Splat });
+        self.emit(if size == 2 {
+            W::I16x8Splat
+        } else {
+            W::I32x4Splat
+        });
         self.emit(W::LocalSet(pattern));
         self.emit(W::Loop(BlockType::Empty));
         self.emit(W::LocalGet(cursor));
@@ -3190,7 +3199,11 @@ impl<'g, 'a> FnGen<'g, 'a> {
         self.emit(W::Loop(BlockType::Empty));
         self.emit(W::LocalGet(cursor));
         self.get(val);
-        self.emit(if size == 2 { W::I32Store16(memarg(0, 0)) } else { W::I32Store(memarg(0, 0)) });
+        self.emit(if size == 2 {
+            W::I32Store16(memarg(0, 0))
+        } else {
+            W::I32Store(memarg(0, 0))
+        });
         self.fill_next(cursor, end, size);
         self.emit(W::End);
         self.emit(W::End);

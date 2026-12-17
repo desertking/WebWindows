@@ -3418,11 +3418,16 @@ impl<'a> Lifter<'a> {
                 ok
             };
             let pattern_limit = self.cfg.rep_fill_limit.filter(|&limit| {
-                !self.x64() && !self.cfg.strict_ordering
+                !self.x64()
+                    && !self.cfg.strict_ordering
                     && limit > NULL_LIMIT + 16 + REP_FILL_MAX_BYTES
                     && matches!(m, M::Stosw | M::Stosd)
             });
-            let other = if pattern_limit.is_some() { self.new_block() } else { body };
+            let other = if pattern_limit.is_some() {
+                self.new_block()
+            } else {
+                body
+            };
             let fast = self.new_block();
             self.terminate(Term::Branch {
                 cond: ok,
@@ -3493,7 +3498,13 @@ impl<'a> Lifter<'a> {
     }
 
     fn rep_fill_pattern(
-        &mut self, size: u32, len: V, limit: u32, forward: V, scalar: BlockId, done: BlockId,
+        &mut self,
+        size: u32,
+        len: V,
+        limit: u32,
+        forward: V,
+        scalar: BlockId,
+        done: BlockId,
     ) {
         // Check the count before using the shifted length. Leave small and
         // long ranges, backward fills, and possible faults on the scalar
@@ -3512,10 +3523,19 @@ impl<'a> Lifter<'a> {
         let unwatched = self.is_zero(watched);
         let allowed = self.bin(BinOp::I32And, allowed, unwatched);
         let fill = self.new_block();
-        self.terminate(Term::Branch { cond: allowed, t: fill, f: scalar });
+        self.terminate(Term::Branch {
+            cond: allowed,
+            t: fill,
+            f: scalar,
+        });
         self.switch_to(fill);
         let val = self.r32(EAX);
-        self.effect(Op::MemFillPattern { dst: EDI, val, len, size: size as u8 });
+        self.effect(Op::MemFillPattern {
+            dst: EDI,
+            val,
+            len,
+            size: size as u8,
+        });
         let end = self.bin(BinOp::I32Add, EDI, len);
         self.set_gpr(EDI, end);
         self.emit_to(ECX, Op::Const(0));
