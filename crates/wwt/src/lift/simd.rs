@@ -1158,11 +1158,19 @@ impl<'a> Lifter<'a> {
 
     fn truncating_i32_lanes(&mut self, input: V, single: bool) -> V {
         let (limit, indefinite, compare, convert) = if single {
-            (self.splat_f32(2147483648.0), self.splat_f32(-2147483648.0),
-                VBin::F32x4Lt, VUn::I32x4TruncSatF32x4S)
+            (
+                self.splat_f32(2147483648.0),
+                self.splat_f32(-2147483648.0),
+                VBin::F32x4Lt,
+                VUn::I32x4TruncSatF32x4S,
+            )
         } else {
-            (self.splat_f64(2147483648.0), self.splat_f64(-2147483648.0),
-                VBin::F64x2Lt, VUn::I32x4TruncSatF64x2SZero)
+            (
+                self.splat_f64(2147483648.0),
+                self.splat_f64(-2147483648.0),
+                VBin::F64x2Lt,
+                VUn::I32x4TruncSatF64x2SZero,
+            )
         };
         let valid = self.vbin(compare, input, limit);
         let safe = self.vblend(valid, input, indefinite);
