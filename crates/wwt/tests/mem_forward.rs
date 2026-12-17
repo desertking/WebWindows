@@ -25,7 +25,10 @@ fn a_repeated_operand_is_loaded_once() {
 #[test]
 fn a_spill_is_not_read_back() {
     // mov [esp+4], eax; mov edx, [esp+4]; ret
-    assert_eq!(guest_loads(&[0x89, 0x44, 0x24, 0x04, 0x8b, 0x54, 0x24, 0x04, 0xc3]), 1);
+    assert_eq!(
+        guest_loads(&[0x89, 0x44, 0x24, 0x04, 0x8b, 0x54, 0x24, 0x04, 0xc3]),
+        1
+    );
 }
 
 #[test]
@@ -37,5 +40,8 @@ fn a_store_through_another_register_forces_the_reload() {
 #[test]
 fn a_store_elsewhere_through_the_same_register_does_not() {
     // mov eax, [ecx]; mov [ecx+4], ebx; add eax, [ecx]; ret
-    assert_eq!(guest_loads(&[0x8b, 0x01, 0x89, 0x59, 0x04, 0x03, 0x01, 0xc3]), 2);
+    assert_eq!(
+        guest_loads(&[0x8b, 0x01, 0x89, 0x59, 0x04, 0x03, 0x01, 0xc3]),
+        2
+    );
 }

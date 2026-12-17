@@ -394,7 +394,13 @@ pub fn translate_pe_with_progress(
     let img = pe.image()?;
     let mut d = if let Some(report) = &mut progress {
         report(PePhase::Discover, 0, 0);
-        discover_pe_reporting(pe, &img, profile, cfg, Some(&mut |n| report(PePhase::Discover, n, 0)))
+        discover_pe_reporting(
+            pe,
+            &img,
+            profile,
+            cfg,
+            Some(&mut |n| report(PePhase::Discover, n, 0)),
+        )
     } else {
         discover_pe(pe, &img, profile, cfg)
     };
@@ -668,7 +674,11 @@ fn translate_discovered_reporting(
     };
     let wasm = if let Some(progress) = progress {
         progress(PePhase::Emit, 0, total);
-        gen.build_reporting(&funcs, &meta_json, Some(&mut |n| progress(PePhase::Emit, n, total)))
+        gen.build_reporting(
+            &funcs,
+            &meta_json,
+            Some(&mut |n| progress(PePhase::Emit, n, total)),
+        )
     } else {
         gen.build(&funcs, &meta_json)
     };

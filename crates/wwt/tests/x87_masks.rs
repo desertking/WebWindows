@@ -23,7 +23,10 @@ fn rotates(f: &Function) -> usize {
 /// `1 << p`: one register's bit.
 fn bits(f: &Function) -> usize {
     let one = |v: V| {
-        f.blocks.iter().flat_map(|b| &b.insts).any(|i| i.dst == Some(v) && i.op == Op::Const(1))
+        f.blocks
+            .iter()
+            .flat_map(|b| &b.insts)
+            .any(|i| i.dst == Some(v) && i.op == Op::Const(1))
     };
     f.blocks
         .iter()

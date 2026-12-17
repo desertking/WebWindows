@@ -814,9 +814,16 @@ impl Op {
             Op::Select { cond, t, f } => Uses::new(&[*cond, *t, *f]),
             Op::Load { addr, .. } => Uses::new(&[*addr]),
             Op::Store { addr, val, .. } => Uses::new(&[*addr, *val]),
-            Op::StoreIf { cond, addr, val, .. } => Uses::new(&[*cond, *addr, *val]),
+            Op::StoreIf {
+                cond, addr, val, ..
+            } => Uses::new(&[*cond, *addr, *val]),
             Op::AtomicRmw { addr, val, .. } => Uses::new(&[*addr, *val]),
-            Op::AtomicCmpxchg { addr, expected, new, .. } => Uses::new(&[*addr, *expected, *new]),
+            Op::AtomicCmpxchg {
+                addr,
+                expected,
+                new,
+                ..
+            } => Uses::new(&[*addr, *expected, *new]),
             Op::MemCopy { dst, src, len } => Uses::new(&[*dst, *src, *len]),
             Op::MemFill { dst, val, len } => Uses::new(&[*dst, *val, *len]),
             Op::RoundPc { single, value } => Uses::new(&[*single, *value]),
@@ -836,7 +843,9 @@ impl Op {
             Op::Select { cond, t, f } => vec![*cond, *t, *f],
             Op::Load { addr, .. } => vec![*addr],
             Op::Store { addr, val, .. } => vec![*addr, *val],
-            Op::StoreIf { cond, addr, val, .. } => vec![*cond, *addr, *val],
+            Op::StoreIf {
+                cond, addr, val, ..
+            } => vec![*cond, *addr, *val],
             Op::AtomicRmw { addr, val, .. } => vec![*addr, *val],
             Op::AtomicCmpxchg {
                 addr,
@@ -862,7 +871,9 @@ impl Op {
             Op::Select { cond, t, f } => vec![cond, t, f],
             Op::Load { addr, .. } => vec![addr],
             Op::Store { addr, val, .. } => vec![addr, val],
-            Op::StoreIf { cond, addr, val, .. } => vec![cond, addr, val],
+            Op::StoreIf {
+                cond, addr, val, ..
+            } => vec![cond, addr, val],
             Op::AtomicRmw { addr, val, .. } => vec![addr, val],
             Op::AtomicCmpxchg {
                 addr,
@@ -1422,8 +1433,18 @@ impl fmt::Display for Op {
                 }
                 write!(f, ")")
             }
-            Op::StoreIf { cond, addr, val, mem } => write!(
-                f, "store_if {} {:?}[{}] = {}", VName(*cond), mem.space, VName(*addr), VName(*val),
+            Op::StoreIf {
+                cond,
+                addr,
+                val,
+                mem,
+            } => write!(
+                f,
+                "store_if {} {:?}[{}] = {}",
+                VName(*cond),
+                mem.space,
+                VName(*addr),
+                VName(*val),
             ),
             Op::SmcBarrier(next) => write!(f, "smc_barrier v{next}"),
             Op::FaultIf { cond, code, info } => {
@@ -1503,11 +1524,19 @@ impl Uses {
     pub fn new(vs: &[V]) -> Uses {
         let mut inline = [0; 4];
         inline[..vs.len()].copy_from_slice(vs);
-        Uses { inline, len: vs.len() as u8, heap: None }
+        Uses {
+            inline,
+            len: vs.len() as u8,
+            heap: None,
+        }
     }
 
     pub fn heap(vs: Vec<V>) -> Uses {
-        Uses { inline: [0; 4], len: 0, heap: Some(vs) }
+        Uses {
+            inline: [0; 4],
+            len: 0,
+            heap: Some(vs),
+        }
     }
 }
 
