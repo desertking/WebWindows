@@ -143,6 +143,9 @@ struct Lifter<'a> {
     // The current IR block's logical x87 stack values. CPU memory is updated
     // eagerly so faults and dispatcher exits still see the architectural state.
     x87_stack: [Option<V>; 8],
+    /// Bit i: st(i)'s exact-integer bit is known clear in the current IR block, so
+    /// copies and integer stores of st(i) need no shadow. Rotates with `x87_stack`.
+    x87_clear: u8,
     cfg: &'a LiftConfig,
     src: &'a dyn CodeSource,
     disc: &'a Discovery,
@@ -241,7 +244,9 @@ pub fn lift_function(
     let mut extra = vec![];
     while let Some((b, predecessor)) = work.pop_front() {
         if let Some(previous) = seen.get_mut(&b) {
-            if *previous != predecessor { *previous = None; }
+            if *previous != predecessor {
+                *previous = None;
+            }
             continue;
         }
         if b != entry && disc.functions.contains(&b) {
@@ -273,6 +278,7 @@ pub fn lift_function(
         f,
         cur: 0,
         x87_stack: [None; 8],
+        x87_clear: 0,
         cfg,
         src,
         disc,
@@ -287,10 +293,18 @@ pub fn lift_function(
     let mut carried = HashMap::new();
     let carry_edges = order.len() <= X87_CARRY_MAX_BLOCKS;
     for &b in &order {
-        l.x87_stack = seen[&b].filter(|_| carry_edges).and_then(|pred| carried.get(&pred).copied()).unwrap_or([None; 8]);
+        l.x87_stack = seen[&b]
+            .filter(|_| carry_edges)
+            .and_then(|pred| carried.get(&pred).copied())
+            .unwrap_or([None; 8]);
         l.lift_block(b);
-        if l.cur == blocks[&b] && l.x87_stack.iter().any(Option::is_some)
-            && matches!(l.f.blocks[l.cur as usize].term, Term::Jump(_) | Term::Branch { .. }) {
+        if l.cur == blocks[&b]
+            && l.x87_stack.iter().any(Option::is_some)
+            && matches!(
+                l.f.blocks[l.cur as usize].term,
+                Term::Jump(_) | Term::Branch { .. }
+            )
+        {
             carried.insert(b, l.x87_stack);
         }
     }
@@ -1151,6 +1165,7 @@ impl<'a> Lifter<'a> {
     fn lift_block(&mut self, start: u64) {
         self.cur = self.blocks[&start];
         self.loaded_from = [None; 16];
+        self.x87_clear = 0;
         let (insts, fall) = self.disc.block(start);
         if insts.is_empty() {
             self.eip = start;
@@ -1168,6 +1183,15 @@ impl<'a> Lifter<'a> {
             let first_new_block = self.f.blocks.len();
             if !self.lift_inst(i) {
                 return;
+            }
+            if self.x87_clear != 0 && !fpu::is_fpu(i) {
+                // MMX, EMMS and FXRSTOR redefine the exact-integer mask or TOP.
+                let redefines = |inst: &Inst| matches!(inst.dst, Some(FPU_I64_VALID | FPU_TOP));
+                if self.cur as usize != block
+                    || self.f.blocks[block].insts[first_op..].iter().any(redefines)
+                {
+                    self.x87_clear = 0;
+                }
             }
             if self.cfg.smc_deopt {
                 let writes = |inst: &Inst| match inst.op {
@@ -1232,7 +1256,8 @@ impl<'a> Lifter<'a> {
         }
         // Non-x87 instructions can alias the stack (MMX and FXRSTOR) or
         // introduce control flow. Restart forwarding at the next x87 run.
-        if !matches!(m, M::Test | M::Cmp) && !i.is_jcc_short_or_near() && !i.is_jmp_short_or_near() {
+        if !matches!(m, M::Test | M::Cmp) && !i.is_jcc_short_or_near() && !i.is_jmp_short_or_near()
+        {
             self.x87_stack = [None; 8];
         }
         match m {
@@ -3479,7 +3504,11 @@ impl<'a> Lifter<'a> {
             }
         };
         let src_addr = |l: &mut Self| -> V {
-            let reg = if l.x64() && !a32 { Register::RSI } else { Register::ESI };
+            let reg = if l.x64() && !a32 {
+                Register::RSI
+            } else {
+                Register::ESI
+            };
             l.implicit_addr(reg, src_seg)
         };
         // esi/edi += step (a 32-bit register write with 0x67).
