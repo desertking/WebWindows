@@ -244,7 +244,9 @@ pub fn lift_function(
     let mut extra = vec![];
     while let Some((b, predecessor)) = work.pop_front() {
         if let Some(previous) = seen.get_mut(&b) {
-            if *previous != predecessor { *previous = None; }
+            if *previous != predecessor {
+                *previous = None;
+            }
             continue;
         }
         if b != entry && disc.functions.contains(&b) {
@@ -291,10 +293,18 @@ pub fn lift_function(
     let mut carried = HashMap::new();
     let carry_edges = order.len() <= X87_CARRY_MAX_BLOCKS;
     for &b in &order {
-        l.x87_stack = seen[&b].filter(|_| carry_edges).and_then(|pred| carried.get(&pred).copied()).unwrap_or([None; 8]);
+        l.x87_stack = seen[&b]
+            .filter(|_| carry_edges)
+            .and_then(|pred| carried.get(&pred).copied())
+            .unwrap_or([None; 8]);
         l.lift_block(b);
-        if l.cur == blocks[&b] && l.x87_stack.iter().any(Option::is_some)
-            && matches!(l.f.blocks[l.cur as usize].term, Term::Jump(_) | Term::Branch { .. }) {
+        if l.cur == blocks[&b]
+            && l.x87_stack.iter().any(Option::is_some)
+            && matches!(
+                l.f.blocks[l.cur as usize].term,
+                Term::Jump(_) | Term::Branch { .. }
+            )
+        {
             carried.insert(b, l.x87_stack);
         }
     }
@@ -1246,7 +1256,8 @@ impl<'a> Lifter<'a> {
         }
         // Non-x87 instructions can alias the stack (MMX and FXRSTOR) or
         // introduce control flow. Restart forwarding at the next x87 run.
-        if !matches!(m, M::Test | M::Cmp) && !i.is_jcc_short_or_near() && !i.is_jmp_short_or_near() {
+        if !matches!(m, M::Test | M::Cmp) && !i.is_jcc_short_or_near() && !i.is_jmp_short_or_near()
+        {
             self.x87_stack = [None; 8];
         }
         match m {
@@ -3493,7 +3504,11 @@ impl<'a> Lifter<'a> {
             }
         };
         let src_addr = |l: &mut Self| -> V {
-            let reg = if l.x64() && !a32 { Register::RSI } else { Register::ESI };
+            let reg = if l.x64() && !a32 {
+                Register::RSI
+            } else {
+                Register::ESI
+            };
             l.implicit_addr(reg, src_seg)
         };
         // esi/edi += step (a 32-bit register write with 0x67).

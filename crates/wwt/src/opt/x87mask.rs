@@ -103,13 +103,15 @@ fn coalesce_block(f: &mut Function, b: usize, consts: &[Option<i32>], uses: &[u3
                     _ => {}
                 }
                 let update = match op {
-                    BinOp::I32Or | BinOp::I32And => [(*a, *x), (*x, *a)].into_iter().find_map(|(m, y)| {
-                        match (op, bit_of.get(&y)) {
-                            (BinOp::I32Or, Some(&BitOp::Set(k))) => Some((m, y, k, true)),
-                            (BinOp::I32And, Some(&BitOp::Clear(k))) => Some((m, y, k, false)),
-                            _ => None,
-                        }
-                    }),
+                    BinOp::I32Or | BinOp::I32And => {
+                        [(*a, *x), (*x, *a)].into_iter().find_map(|(m, y)| {
+                            match (op, bit_of.get(&y)) {
+                                (BinOp::I32Or, Some(&BitOp::Set(k))) => Some((m, y, k, true)),
+                                (BinOp::I32And, Some(&BitOp::Clear(k))) => Some((m, y, k, false)),
+                                _ => None,
+                            }
+                        })
+                    }
                     _ => None,
                 };
                 if let Some((m, y, k, set)) = update {
@@ -152,7 +154,11 @@ fn coalesce_block(f: &mut Function, b: usize, consts: &[Option<i32>], uses: &[u3
         let mut new = vec![];
         let mut emit = |f: &mut Function, op: Op| {
             let v = f.new_vreg(Ty::I32);
-            new.push(Inst { dst: Some(v), op, eip });
+            new.push(Inst {
+                dst: Some(v),
+                op,
+                eip,
+            });
             v
         };
         let mut m = r.base;
@@ -174,7 +180,11 @@ fn coalesce_block(f: &mut Function, b: usize, consts: &[Option<i32>], uses: &[u3
             let bits = emit(f, Op::Bin(BinOp::I32And, rot, low));
             fin = Some(Op::Bin(BinOp::I32Or, m, bits));
         }
-        f.blocks[b].insts[r.last] = Inst { dst: Some(d), op: fin.unwrap(), eip };
+        f.blocks[b].insts[r.last] = Inst {
+            dst: Some(d),
+            op: fin.unwrap(),
+            eip,
+        };
         before.insert(r.last, new);
         done += 1;
     }
@@ -203,24 +213,45 @@ mod tests {
     #[test]
     fn one_rotation_applies_every_update() {
         let ops: [&[BitOp]; 5] = [
-            &[BitOp::Set(-1), BitOp::Set(-2), BitOp::Clear(-2), BitOp::Clear(-1)],
+            &[
+                BitOp::Set(-1),
+                BitOp::Set(-2),
+                BitOp::Clear(-2),
+                BitOp::Clear(-1),
+            ],
             &[BitOp::Set(-1), BitOp::Set(-2), BitOp::Set(-3)],
             &[BitOp::Clear(0), BitOp::Clear(1), BitOp::Clear(5)],
-            &[BitOp::Set(-1), BitOp::Clear(0), BitOp::Set(-2), BitOp::Clear(-1)],
+            &[
+                BitOp::Set(-1),
+                BitOp::Clear(0),
+                BitOp::Set(-2),
+                BitOp::Clear(-1),
+            ],
             &[BitOp::Set(3), BitOp::Clear(-5), BitOp::Set(11)],
         ];
         for seq in ops {
             for top in 0..8i32 {
                 for base in [0u32, 0xff, 0xa5, 0x5a, 0xffff_ff00, 0x1234_5678, u32::MAX] {
                     let mut want = base;
-                    let mut r = Run { base: 0, last: 0, last_p: 0, last_k: 0, net: [None; 8], len: 0 };
+                    let mut r = Run {
+                        base: 0,
+                        last: 0,
+                        last_p: 0,
+                        last_k: 0,
+                        net: [None; 8],
+                        len: 0,
+                    };
                     for op in seq {
                         let (k, set) = match *op {
                             BitOp::Set(k) => (k, true),
                             BitOp::Clear(k) => (k, false),
                         };
                         let p = ((top + k) & 7) as u32;
-                        want = if set { want | 1 << p } else { want & (!1u32).rotate_left(p) };
+                        want = if set {
+                            want | 1 << p
+                        } else {
+                            want & (!1u32).rotate_left(p)
+                        };
                         r.net[k.rem_euclid(8) as usize] = Some(set);
                         r.last_k = k;
                     }

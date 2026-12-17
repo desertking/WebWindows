@@ -17,13 +17,18 @@ fn translate(code: &[u8], traps: bool) -> Function {
 }
 
 fn count(f: &Function, pred: impl Fn(&Function, &Inst) -> bool) -> usize {
-    f.blocks.iter().flat_map(|b| &b.insts).filter(|i| pred(f, i)).count()
+    f.blocks
+        .iter()
+        .flat_map(|b| &b.insts)
+        .filter(|i| pred(f, i))
+        .count()
 }
 
 fn register_stores(f: &Function) -> usize {
-    count(f, |_, i| {
-        matches!(&i.op, Op::Store { mem, .. } if mem.space == Space::Native && mem.offset == cpu::FPU_ST)
-    })
+    count(
+        f,
+        |_, i| matches!(&i.op, Op::Store { mem, .. } if mem.space == Space::Native && mem.offset == cpu::FPU_ST),
+    )
 }
 
 /// I32And with the constant `mask`.
@@ -34,7 +39,10 @@ fn ands_with(f: &Function, mask: u64) -> usize {
             .flat_map(|b| &b.insts)
             .any(|i| i.dst == Some(v) && i.op == Op::Const(mask))
     };
-    count(f, |_, i| matches!(i.op, Op::Bin(BinOp::I32And, a, b) if konst(a) || konst(b)))
+    count(
+        f,
+        |_, i| matches!(i.op, Op::Bin(BinOp::I32And, a, b) if konst(a) || konst(b)),
+    )
 }
 
 /// fld dword [ecx]; fmul dword [edx]; fstp dword [eax]; ret
@@ -55,10 +63,16 @@ fn a_replaced_register_store_stays_when_the_load_between_is_checked() {
 
 #[test]
 fn an_overwritten_byte_merge_goes_when_the_load_between_traps() {
-    assert_eq!(ands_with(&translate(BYTE_MERGE_THEN_OVERWRITE, true), 0xffff_ff00), 0);
+    assert_eq!(
+        ands_with(&translate(BYTE_MERGE_THEN_OVERWRITE, true), 0xffff_ff00),
+        0
+    );
 }
 
 #[test]
 fn an_overwritten_byte_merge_stays_when_the_load_between_is_checked() {
-    assert_eq!(ands_with(&translate(BYTE_MERGE_THEN_OVERWRITE, false), 0xffff_ff00), 1);
+    assert_eq!(
+        ands_with(&translate(BYTE_MERGE_THEN_OVERWRITE, false), 0xffff_ff00),
+        1
+    );
 }

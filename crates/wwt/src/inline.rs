@@ -281,7 +281,11 @@ mod tests {
         assert!(matches!(f.blocks[0].term, Term::Jump(2)));
         assert!(matches!(
             f.blocks[2].term,
-            Term::Call { target: CallTarget::Direct(0x3000), ret: 0x2008, cont: 3 }
+            Term::Call {
+                target: CallTarget::Direct(0x3000),
+                ret: 0x2008,
+                cont: 3
+            }
         ));
         assert!(matches!(f.blocks[3].term, Term::Branch { t: 1, .. }));
     }

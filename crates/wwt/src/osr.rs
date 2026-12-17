@@ -267,5 +267,8 @@ fn add_reentry_points(f: &mut Function) -> Option<Reentry> {
             }
         }
     }
-    Some(Reentry { moved_entry: old_entry, latches })
+    Some(Reentry {
+        moved_entry: old_entry,
+        latches,
+    })
 }

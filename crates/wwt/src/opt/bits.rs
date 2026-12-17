@@ -31,9 +31,35 @@ fn is_bool(op: BinOp) -> bool {
     use BinOp::*;
     matches!(
         op,
-        I32Eq | I32Ne | I32LtS | I32LtU | I32GtS | I32GtU | I32LeS | I32LeU | I32GeS | I32GeU
-            | I64Eq | I64Ne | I64LtS | I64LtU | I64GtS | I64GtU | I64LeS | I64LeU | I64GeS
-            | I64GeU | F64Eq | F64Ne | F64Lt | F64Gt | F64Le | F64Ge | F32Eq | F32Lt | F32Le
+        I32Eq
+            | I32Ne
+            | I32LtS
+            | I32LtU
+            | I32GtS
+            | I32GtU
+            | I32LeS
+            | I32LeU
+            | I32GeS
+            | I32GeU
+            | I64Eq
+            | I64Ne
+            | I64LtS
+            | I64LtU
+            | I64GtS
+            | I64GtU
+            | I64LeS
+            | I64LeU
+            | I64GeS
+            | I64GeU
+            | F64Eq
+            | F64Ne
+            | F64Lt
+            | F64Gt
+            | F64Le
+            | F64Ge
+            | F32Eq
+            | F32Lt
+            | F32Le
     )
 }
 
@@ -121,7 +147,12 @@ fn operand_demand(op: &Op, d: u32, x: &Facts, mut read: impl FnMut(V, u32)) {
             read(a, low_closure(d));
             read(b, low_closure(d));
         }
-        Op::Bin(op @ (BinOp::I32Shl | BinOp::I32ShrU | BinOp::I32ShrS | BinOp::I32Rotl | BinOp::I32Rotr), a, b) => {
+        Op::Bin(
+            op
+            @ (BinOp::I32Shl | BinOp::I32ShrU | BinOp::I32ShrS | BinOp::I32Rotl | BinOp::I32Rotr),
+            a,
+            b,
+        ) => {
             let need = match k(b).map(|s| s & 31) {
                 None => ALL,
                 Some(s) => match op {
@@ -226,7 +257,11 @@ fn walk(
         }
         if !(pure && d == 0) {
             let i32_result = inst.dst.is_some_and(|v| f.vtypes[v as usize] == Ty::I32);
-            let reduce = if i32_result && pure { reduced(&inst.op, d, x) } else { None };
+            let reduce = if i32_result && pure {
+                reduced(&inst.op, d, x)
+            } else {
+                None
+            };
             match reduce {
                 Some(a) => {
                     read(&mut st, temp, a, d);

@@ -27,7 +27,9 @@ fn clflush_keeps_the_byte_reads_fault_mapping() {
     let site = sites.iter().find(|site| site.1 == 0x401000).unwrap();
     assert_eq!(site.2 & wwt::abi::trap::WRITE, 0);
     assert_eq!(site.3, 0x80);
-    assert!(wasmprinter::print_bytes(&wasm).unwrap().contains("i32.load8_u"));
+    assert!(wasmprinter::print_bytes(&wasm)
+        .unwrap()
+        .contains("i32.load8_u"));
 }
 
 #[test]

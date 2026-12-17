@@ -158,8 +158,15 @@ pub unsafe extern "C" fn wwt_translate_pe_with_progress(
     opt_level: u32,
     flags: u32,
 ) -> *mut u8 {
-    translate_pe_impl(file, file_len, profile, n_profile, opt_level, flags,
-        Some(&mut |phase, completed, total| pe_progress(phase as u32, completed, total)))
+    translate_pe_impl(
+        file,
+        file_len,
+        profile,
+        n_profile,
+        opt_level,
+        flags,
+        Some(&mut |phase, completed, total| pe_progress(phase as u32, completed, total)),
+    )
 }
 
 unsafe fn translate_pe_impl(

@@ -33,7 +33,10 @@ fn code_writable_reads(code: &[u8]) -> usize {
 #[test]
 fn a_blocks_stores_share_one_read() {
     // mov [ecx], eax; mov [ecx+4], ebx; mov [edx], esi; ret
-    assert_eq!(code_writable_reads(&[0x89, 0x01, 0x89, 0x59, 0x04, 0x89, 0x32, 0xc3]), 1);
+    assert_eq!(
+        code_writable_reads(&[0x89, 0x01, 0x89, 0x59, 0x04, 0x89, 0x32, 0xc3]),
+        1
+    );
 }
 
 #[test]

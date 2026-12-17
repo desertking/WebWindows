@@ -732,7 +732,9 @@ fn analyze_cfg(f: &Function, order: &[BlockId], preempt: Vec<bool>) -> Analysis 
     let mut live_in = vec![BitSet::new(ng); n];
     // The same least fixpoint as sweeping all blocks until nothing changes:
     // a block is recomputed only after a successor's live-in set grew.
-    let traces: Vec<Vec<StateMask>> = (0..n).map(|b| dirty_trace(&f.blocks[b], dirty_in[b])).collect();
+    let traces: Vec<Vec<StateMask>> = (0..n)
+        .map(|b| dirty_trace(&f.blocks[b], dirty_in[b]))
+        .collect();
     let mut reachable = vec![false; n];
     for &b in order {
         reachable[b as usize] = true;
@@ -745,7 +747,16 @@ fn analyze_cfg(f: &Function, order: &[BlockId], preempt: Vec<bool>) -> Analysis 
     }
     while let Some(b) = work.pop_front() {
         queued[b as usize] = false;
-        let live = block_live_in(f, b, &traces[b as usize], &dirty_end, &dense, &live_in, ng, &preempt);
+        let live = block_live_in(
+            f,
+            b,
+            &traces[b as usize],
+            &dirty_end,
+            &dense,
+            &live_in,
+            ng,
+            &preempt,
+        );
         if live != live_in[b as usize] {
             live_in[b as usize] = live;
             for &p in &preds[b as usize] {
@@ -1148,7 +1159,11 @@ struct TopTrack<'c> {
 
 impl<'c> TopTrack<'c> {
     fn new(consts: &'c [Option<i32>]) -> Self {
-        TopTrack { rel: Default::default(), top: Some(TopRel::Top(0)), consts }
+        TopTrack {
+            rel: Default::default(),
+            top: Some(TopRel::Top(0)),
+            consts,
+        }
     }
 
     fn get(&self, v: V) -> Option<TopRel> {

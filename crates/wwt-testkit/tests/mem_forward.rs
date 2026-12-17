@@ -18,7 +18,9 @@ fn run(code: &[u8], regs: [u32; 5], patch: &[(u32, u32)]) -> Outcome {
         form: "sequence".into(),
         code: hex(code),
         x64: false,
-        regs: [eax, ecx, edx, ebx, STACK, 0, esi, 0].map(u64::from).to_vec(),
+        regs: [eax, ecx, edx, ebx, STACK, 0, esi, 0]
+            .map(u64::from)
+            .to_vec(),
         eflags: 0x202,
         mem_seed: 7,
         mem_patch,
@@ -27,7 +29,12 @@ fn run(code: &[u8], regs: [u32; 5], patch: &[(u32, u32)]) -> Outcome {
     let exec = Executor::new().unwrap();
     let mut outcomes = vec![];
     for cfg in [wwt::Config::default(), wwt::Config::fast()] {
-        match exec.run(std::slice::from_ref(&case), &cfg).unwrap().pop().unwrap() {
+        match exec
+            .run(std::slice::from_ref(&case), &cfg)
+            .unwrap()
+            .pop()
+            .unwrap()
+        {
             Run::Ok(out) => outcomes.push(out),
             Run::Unsupported(why) => panic!("unsupported: {why}"),
         }
@@ -62,7 +69,11 @@ const EDX: usize = 2;
 #[test]
 fn a_load_after_a_store_reads_the_stored_value() {
     // mov [ecx], eax; mov edx, [ecx]; ret
-    let out = run(&[0x89, 0x01, 0x8b, 0x11, 0xc3], [0x1234_5678, A, 0, 0, 0], &[(A, 0xdead_beef)]);
+    let out = run(
+        &[0x89, 0x01, 0x8b, 0x11, 0xc3],
+        [0x1234_5678, A, 0, 0, 0],
+        &[(A, 0xdead_beef)],
+    );
     assert_eq!(reg(&out, EDX), 0x1234_5678);
 }
 
@@ -105,7 +116,11 @@ fn a_store_elsewhere_through_the_same_register_keeps_the_value() {
 #[test]
 fn the_stored_register_changing_afterwards_does_not_change_the_value() {
     // mov [ecx], eax; add eax, 5; mov edx, [ecx]; ret
-    let out = run(&[0x89, 0x01, 0x83, 0xc0, 0x05, 0x8b, 0x11, 0xc3], [100, A, 0, 0, 0], &[]);
+    let out = run(
+        &[0x89, 0x01, 0x83, 0xc0, 0x05, 0x8b, 0x11, 0xc3],
+        [100, A, 0, 0, 0],
+        &[],
+    );
     assert_eq!(reg(&out, EAX), 105);
     assert_eq!(reg(&out, EDX), 100);
 }
@@ -145,14 +160,22 @@ fn narrow_stores_read_back_extended() {
     assert_eq!(reg(&out, EDX), 0xffff_fff0);
     assert_eq!(reg(&out, EAX), 0xf0);
     // mov [ecx], bx; movsx edx, word [ecx]; ret
-    let out = run(&[0x66, 0x89, 0x19, 0x0f, 0xbf, 0x11, 0xc3], [0, A, 0, 0x1234_8001, 0], &[(A, 0)]);
+    let out = run(
+        &[0x66, 0x89, 0x19, 0x0f, 0xbf, 0x11, 0xc3],
+        [0, A, 0, 0x1234_8001, 0],
+        &[(A, 0)],
+    );
     assert_eq!(reg(&out, EDX), 0xffff_8001);
 }
 
 #[test]
 fn narrow_loads_extended_differently() {
     // movsx eax, byte [ecx]; movzx edx, byte [ecx]; ret
-    let out = run(&[0x0f, 0xbe, 0x01, 0x0f, 0xb6, 0x11, 0xc3], [0, A, 0, 0, 0], &[(A, 0x80)]);
+    let out = run(
+        &[0x0f, 0xbe, 0x01, 0x0f, 0xb6, 0x11, 0xc3],
+        [0, A, 0, 0, 0],
+        &[(A, 0x80)],
+    );
     assert_eq!(reg(&out, EAX), 0xffff_ff80);
     assert_eq!(reg(&out, EDX), 0x80);
 }

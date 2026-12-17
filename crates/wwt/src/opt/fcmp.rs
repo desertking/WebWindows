@@ -44,17 +44,26 @@ impl Kb {
 
 fn and(a: Kb, b: Kb) -> Kb {
     let ones = a.ones() & b.ones();
-    Kb { k: a.zeros() | b.zeros() | ones, v: ones }
+    Kb {
+        k: a.zeros() | b.zeros() | ones,
+        v: ones,
+    }
 }
 
 fn or(a: Kb, b: Kb) -> Kb {
     let ones = a.ones() | b.ones();
-    Kb { k: (a.zeros() & b.zeros()) | ones, v: ones }
+    Kb {
+        k: (a.zeros() & b.zeros()) | ones,
+        v: ones,
+    }
 }
 
 fn xor(a: Kb, b: Kb) -> Kb {
     let k = a.k & b.k;
-    Kb { k, v: (a.v ^ b.v) & k }
+    Kb {
+        k,
+        v: (a.v ^ b.v) & k,
+    }
 }
 
 /// Whether `a == b` is known.
@@ -273,9 +282,8 @@ impl<'a> Scope<'a> {
                     BinOp::I32Eq => eq(a, c),
                     BinOp::I32Ne => is_zero(eq(a, c)),
                     _ => match (a.value(), c.value()) {
-                        (Some(x), Some(y)) => {
-                            super::fold_bin(*b, x as u64, y as u64).map_or(Kb::UNKNOWN, |r| Kb::known(r as u32))
-                        }
+                        (Some(x), Some(y)) => super::fold_bin(*b, x as u64, y as u64)
+                            .map_or(Kb::UNKNOWN, |r| Kb::known(r as u32)),
                         _ => Kb::UNKNOWN,
                     },
                 }
@@ -365,7 +373,11 @@ pub fn fuse_fcmp(f: &mut Function) -> usize {
         let eip = f.blocks[b].insts.last().map_or(f.blocks[b].addr, |i| i.eip);
         let emit = |f: &mut Function, op: Op| {
             let d = f.new_vreg(Ty::I32);
-            f.blocks[b].insts.push(Inst { dst: Some(d), op, eip });
+            f.blocks[b].insts.push(Inst {
+                dst: Some(d),
+                op,
+                eip,
+            });
             d
         };
         let new = match p {
@@ -437,7 +449,10 @@ mod tests {
         assert_eq!(m.zeros() & 0x4700, 0x4700);
         let s = or(m, Kb::known(0x100));
         assert_eq!(s.ones() & 0x100, 0x100);
-        let sh = Kb { k: (s.k >> 8) | !(u32::MAX >> 8), v: s.v >> 8 };
+        let sh = Kb {
+            k: (s.k >> 8) | !(u32::MAX >> 8),
+            v: s.v >> 8,
+        };
         assert_eq!(and(sh, Kb::known(5)).value(), Some(1));
     }
 }

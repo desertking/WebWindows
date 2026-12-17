@@ -185,7 +185,9 @@ impl<'a> ModuleGen<'a> {
                     }
                 }
                 for (i, inst) in b.insts.iter().enumerate() {
-                    if matches!(inst.op, Op::RoundPc { .. }) && !helpers.contains(&Helper::RoundSignificand24) {
+                    if matches!(inst.op, Op::RoundPc { .. })
+                        && !helpers.contains(&Helper::RoundSignificand24)
+                    {
                         helpers.push(Helper::RoundSignificand24);
                     }
                     if let Op::CallHelper(h, args) = &inst.op {
@@ -488,7 +490,8 @@ impl<'a> ModuleGen<'a> {
             };
             HELPER_BODIES.with(|cache| {
                 let mut cache = cache.borrow_mut();
-                let body = cache.entry((h, eflags, self.lazy_conditions))
+                let body = cache
+                    .entry((h, eflags, self.lazy_conditions))
                     .or_insert_with(|| gen_helper(h, eflags, self.lazy_conditions).into_raw_body());
                 code.raw(body);
             });
@@ -1621,7 +1624,11 @@ impl<'g, 'a> FnGen<'g, 'a> {
         if src == 0 && moved_entry.is_some() {
             return None;
         }
-        let lifted_src = if Some(src) == moved_entry { 0 } else { src as usize };
+        let lifted_src = if Some(src) == moved_entry {
+            0
+        } else {
+            src as usize
+        };
         if lifted_src < self.lifted {
             if !self.preempt.get(lifted_src).copied().unwrap_or(false)
                 || (tgt as usize >= self.lifted && Some(tgt) != moved_entry)
@@ -1678,7 +1685,11 @@ impl<'g, 'a> FnGen<'g, 'a> {
     fn terminator(&mut self, x: BlockId) {
         let blk = &self.f.blocks[x as usize];
         let dirty = self.a.dirty_end[x as usize] & opt::term_sync(self.f, x);
-        if self.osr_reentry.as_ref().is_some_and(|reentry| reentry.latches.contains(&x)) {
+        if self
+            .osr_reentry
+            .as_ref()
+            .is_some_and(|reentry| reentry.latches.contains(&x))
+        {
             // The synthetic latch replaced a checked x86 back edge. At this
             // point RESUME is still clear and blk.addr is the x86 loop header.
             self.preempt_at(blk.addr, self.a.dirty_end[x as usize]);
@@ -1985,9 +1996,13 @@ impl<'g, 'a> FnGen<'g, 'a> {
         // The control word a test `(cw & 0x300) == 0` reads, and where it reads it.
         let source = |single: V, at: usize| -> Option<(V, usize)> {
             let e = def(single, at)?;
-            let Op::Un(UnOp::I32Eqz, m) = blk.insts[e].op else { return None };
+            let Op::Un(UnOp::I32Eqz, m) = blk.insts[e].op else {
+                return None;
+            };
             let a = def(m, e)?;
-            let Op::Bin(BinOp::I32And, x, c) = blk.insts[a].op else { return None };
+            let Op::Bin(BinOp::I32And, x, c) = blk.insts[a].op else {
+                return None;
+            };
             (self.const_of[c as usize] == Some(0x300)).then_some((x, a))
         };
         let mut out = vec![];
@@ -2029,7 +2044,15 @@ impl<'g, 'a> FnGen<'g, 'a> {
     /// one copy rounds every result to 24 bits, the other leaves them as binary64
     /// computed them. A test per result would split straight-line float code into
     /// one diamond per operation.
-    fn pc_region(&mut self, blk: &Block, trace: &[StateMask], deferred: &[bool], first: usize, last: usize, single: V) {
+    fn pc_region(
+        &mut self,
+        blk: &Block,
+        trace: &[StateMask],
+        deferred: &[bool],
+        first: usize,
+        last: usize,
+        single: V,
+    ) {
         self.get(single);
         self.emit(W::If(BlockType::Empty));
         let facts = (self.facts_local.clone(), self.facts_tree.clone());
@@ -2956,11 +2979,19 @@ impl<'g, 'a> FnGen<'g, 'a> {
                 let tree_facts = self.facts_tree.len();
                 self.get(*cond);
                 self.emit(W::If(BlockType::Empty));
-                self.inst_value(&Inst {
-                    dst: None,
-                    op: Op::Store { addr: *addr, val: *val, mem: *mem },
-                    eip: inst.eip,
-                }, dirty, false);
+                self.inst_value(
+                    &Inst {
+                        dst: None,
+                        op: Op::Store {
+                            addr: *addr,
+                            val: *val,
+                            mem: *mem,
+                        },
+                        eip: inst.eip,
+                    },
+                    dirty,
+                    false,
+                );
                 self.emit(W::End);
                 self.facts_local.truncate(local_facts);
                 self.facts_tree.truncate(tree_facts);
@@ -3603,13 +3634,19 @@ fn gen_lazy_condition(out: &mut Vec<W<'static>>, mask: u8, eflags: u32) {
         out.push(W::End);
         let cc = Cc::from_u8(cc * 2);
         let mut formulas = Vec::new();
-        let indices: Vec<_> = kinds.iter().map(|&kind| {
-            let formula = flags::cond(cc, kind);
-            formulas.iter().position(|e| *e == formula).unwrap_or_else(|| {
-                formulas.push(formula);
-                formulas.len() - 1
-            }) as u32
-        }).collect();
+        let indices: Vec<_> = kinds
+            .iter()
+            .map(|&kind| {
+                let formula = flags::cond(cc, kind);
+                formulas
+                    .iter()
+                    .position(|e| *e == formula)
+                    .unwrap_or_else(|| {
+                        formulas.push(formula);
+                        formulas.len() - 1
+                    }) as u32
+            })
+            .collect();
 
         out.push(W::Block(BlockType::Empty));
         for _ in &formulas {
