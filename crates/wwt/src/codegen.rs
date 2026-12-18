@@ -728,6 +728,14 @@ fn is_zero(n: &u32) -> bool {
     *n == 0
 }
 
+enum BodyStep {
+    Block(BlockId),
+    Branch(BlockId, BlockId),
+    Else,
+    End,
+    RestoreScope { facts: usize, aliases: usize },
+}
+
 struct FnGen<'g, 'a> {
     m: &'g ModuleGen<'a>,
     residue: Residue,
@@ -1436,7 +1444,7 @@ impl<'g, 'a> FnGen<'g, 'a> {
         self.reload(live);
         self.refresh_code_writable();
         if reducible {
-            self.do_tree(0);
+            self.emit_body(&mut vec![BodyStep::Block(0)]);
         } else {
             self.structured = false;
             self.dispatch_loop(&order);
@@ -1513,50 +1521,55 @@ impl<'g, 'a> FnGen<'g, 'a> {
         }
     }
 
-    fn do_tree(&mut self, x: BlockId) {
-        assert!(!self.emitted[x as usize], "block emitted twice");
-        self.emitted[x as usize] = true;
-        // Everything emitted from here on until this returns is dominated
-        // by `x`, so facts established in `x` hold there.
-        let scope = (self.facts_tree.len(), self.alias_tree.len());
-        self.do_tree_inner(x);
-        self.facts_tree.truncate(scope.0);
-        self.alias_tree.truncate(scope.1);
+    fn emit_body(&mut self, steps: &mut Vec<BodyStep>) {
+        // Keep pending control flow on the heap: a deep dominator tree can
+        // exhaust the browser's Wasm call stack during translation.
+        while let Some(step) = steps.pop() {
+            match step {
+                BodyStep::Block(x) => self.enter_block(x, steps),
+                BodyStep::Branch(src, tgt) => self.do_branch(src, tgt, steps),
+                BodyStep::Else => self.emit(W::Else),
+                BodyStep::End => {
+                    self.ctx.pop();
+                    self.emit(W::End);
+                }
+                BodyStep::RestoreScope { facts, aliases } => {
+                    self.facts_tree.truncate(facts);
+                    self.alias_tree.truncate(aliases);
+                }
+            }
+        }
     }
 
-    fn do_tree_inner(&mut self, x: BlockId) {
+    fn enter_block(&mut self, x: BlockId, steps: &mut Vec<BodyStep>) {
+        assert!(!self.emitted[x as usize], "block emitted twice");
+        self.emitted[x as usize] = true;
+        // Facts established in x hold through its dominated descendants.
+        steps.push(BodyStep::RestoreScope {
+            facts: self.facts_tree.len(),
+            aliases: self.alias_tree.len(),
+        });
+        if self.loop_header[x as usize] {
+            self.emit(W::Loop(BlockType::Empty));
+            self.ctx.push(Ctx::Loop(x));
+            steps.push(BodyStep::End);
+        }
         let mut merges: Vec<BlockId> = self.children[x as usize]
             .iter()
             .copied()
             .filter(|&c| self.merge[c as usize])
             .collect();
         merges.sort_by_key(|&c| std::cmp::Reverse(self.rpo_num[c as usize]));
-        if self.loop_header[x as usize] {
-            self.emit(W::Loop(BlockType::Empty));
-            self.ctx.push(Ctx::Loop(x));
-            self.node_within(x, &merges);
-            self.ctx.pop();
-            self.emit(W::End);
-        } else {
-            self.node_within(x, &merges);
+        // Open the merge labels outside-in. Each target is visited after
+        // closing its label, with the innermost target visited first.
+        for y in merges {
+            self.emit(W::Block(BlockType::Empty));
+            self.ctx.push(Ctx::Block(y));
+            steps.push(BodyStep::Block(y));
+            steps.push(BodyStep::End);
         }
-    }
-
-    fn node_within(&mut self, x: BlockId, ys: &[BlockId]) {
-        match ys.split_first() {
-            Some((&y, rest)) => {
-                self.emit(W::Block(BlockType::Empty));
-                self.ctx.push(Ctx::Block(y));
-                self.node_within(x, rest);
-                self.ctx.pop();
-                self.emit(W::End);
-                self.do_tree(y);
-            }
-            None => {
-                self.block_body(x);
-                self.terminator(x);
-            }
-        }
+        self.block_body(x);
+        self.terminator(x, steps);
     }
 
     fn label(&self, c: Ctx) -> u32 {
@@ -1650,18 +1663,20 @@ impl<'g, 'a> FnGen<'g, 'a> {
         setter.then_some(s.addr)
     }
 
-    fn do_branch(&mut self, src: BlockId, tgt: BlockId) {
-        if self.ctx.contains(&Ctx::Dispatch) {
-            if self.rpo_num[tgt as usize] <= self.rpo_num[src as usize] {
-                self.preempt_check(src, tgt);
-            }
-            self.emit(W::I32Const(tgt as i32));
-            self.emit(W::LocalSet(self.label_local));
-            let l = self.label(Ctx::Dispatch);
-            self.emit(W::Br(l));
-            return;
-        }
+    fn dispatch_branch(&mut self, src: BlockId, tgt: BlockId) {
         if self.rpo_num[tgt as usize] <= self.rpo_num[src as usize] {
+            self.preempt_check(src, tgt);
+        }
+        self.emit(W::I32Const(tgt as i32));
+        self.emit(W::LocalSet(self.label_local));
+        let l = self.label(Ctx::Dispatch);
+        self.emit(W::Br(l));
+    }
+
+    fn do_branch(&mut self, src: BlockId, tgt: BlockId, steps: &mut Vec<BodyStep>) {
+        if self.ctx.contains(&Ctx::Dispatch) {
+            self.dispatch_branch(src, tgt);
+        } else if self.rpo_num[tgt as usize] <= self.rpo_num[src as usize] {
             self.preempt_check(src, tgt);
             let l = self.label(Ctx::Loop(tgt));
             self.emit(W::Br(l));
@@ -1669,7 +1684,7 @@ impl<'g, 'a> FnGen<'g, 'a> {
             let l = self.label(Ctx::Block(tgt));
             self.emit(W::Br(l));
         } else {
-            self.do_tree(tgt);
+            steps.push(BodyStep::Block(tgt));
         }
     }
 
@@ -1682,7 +1697,7 @@ impl<'g, 'a> FnGen<'g, 'a> {
             && self.f.blocks[b as usize].term.successors().is_empty()
     }
 
-    fn terminator(&mut self, x: BlockId) {
+    fn terminator(&mut self, x: BlockId, steps: &mut Vec<BodyStep>) {
         let blk = &self.f.blocks[x as usize];
         let dirty = self.a.dirty_end[x as usize] & opt::term_sync(self.f, x);
         if self
@@ -1695,35 +1710,35 @@ impl<'g, 'a> FnGen<'g, 'a> {
             self.preempt_at(blk.addr, self.a.dirty_end[x as usize]);
         }
         match blk.term.clone() {
-            Term::Jump(t) => self.do_branch(x, t),
-            Term::Branch { t, f, .. } if t == f => self.do_branch(x, t),
+            Term::Jump(t) => self.do_branch(x, t, steps),
+            Term::Branch { t, f, .. } if t == f => self.do_branch(x, t, steps),
             Term::Branch { cond, t, f } => {
-                if self.is_dead_end(x, t) && !self.ctx.contains(&Ctx::Dispatch) {
-                    self.get(cond);
-                    self.emit(W::If(BlockType::Empty));
-                    self.ctx.push(Ctx::If);
-                    self.do_tree(t);
-                    self.ctx.pop();
-                    self.emit(W::End);
-                    self.do_branch(x, f);
-                } else if self.is_dead_end(x, f) && !self.ctx.contains(&Ctx::Dispatch) {
-                    self.get(cond);
-                    self.emit(W::I32Eqz);
-                    self.emit(W::If(BlockType::Empty));
-                    self.ctx.push(Ctx::If);
-                    self.do_tree(f);
-                    self.ctx.pop();
-                    self.emit(W::End);
-                    self.do_branch(x, t);
+                let dead_end = if self.is_dead_end(x, t) {
+                    Some((t, f))
+                } else if self.is_dead_end(x, f) {
+                    Some((f, t))
                 } else {
-                    self.get(cond);
-                    self.emit(W::If(BlockType::Empty));
-                    self.ctx.push(Ctx::If);
-                    self.do_branch(x, t);
-                    self.emit(W::Else);
-                    self.do_branch(x, f);
-                    self.ctx.pop();
-                    self.emit(W::End);
+                    None
+                };
+                self.get(cond);
+                if dead_end.is_some_and(|(first, _)| first == f) {
+                    self.emit(W::I32Eqz);
+                }
+                self.emit(W::If(BlockType::Empty));
+                self.ctx.push(Ctx::If);
+                if let Some((first, next)) = dead_end {
+                    steps.extend([
+                        BodyStep::Branch(x, next),
+                        BodyStep::End,
+                        BodyStep::Block(first),
+                    ]);
+                } else {
+                    steps.extend([
+                        BodyStep::End,
+                        BodyStep::Branch(x, f),
+                        BodyStep::Else,
+                        BodyStep::Branch(x, t),
+                    ]);
                 }
             }
             Term::Switch {
@@ -1744,7 +1759,7 @@ impl<'g, 'a> FnGen<'g, 'a> {
                         self.emit(W::I32Eq);
                         self.emit(W::If(BlockType::Empty));
                         self.ctx.push(Ctx::If);
-                        self.do_branch(x, t);
+                        self.dispatch_branch(x, t);
                         self.ctx.pop();
                         self.emit(W::End);
                     }
@@ -1809,7 +1824,7 @@ impl<'g, 'a> FnGen<'g, 'a> {
                 let live = self.a.state_live_in(cont) & ALL_STATE & !opt::call_preserved(self.f);
                 self.reload(live);
                 self.refresh_code_writable();
-                self.do_branch(x, cont);
+                self.do_branch(x, cont, steps);
             }
             Term::Exit(addr) => {
                 // Demand translation can split a loop across modules at a
@@ -1871,7 +1886,7 @@ impl<'g, 'a> FnGen<'g, 'a> {
                 self.emit(W::Return);
                 self.emit(W::End);
                 self.refresh_code_writable();
-                self.do_branch(x, fallback);
+                self.do_branch(x, fallback, steps);
             }
             Term::None => self.emit(W::Unreachable),
         }
@@ -1908,12 +1923,14 @@ impl<'g, 'a> FnGen<'g, 'a> {
             .collect();
         self.emit(W::LocalGet(self.label_local));
         self.emit(W::BrTable(Cow::Owned(table), 0));
+        let mut steps = Vec::new();
         for &b in order {
             self.ctx.pop();
             self.emit(W::End);
             self.emitted[b as usize] = true;
             self.block_body(b);
-            self.terminator(b);
+            self.terminator(b, &mut steps);
+            self.emit_body(&mut steps);
         }
         self.ctx.pop();
         self.emit(W::End);
