@@ -1,6 +1,9 @@
 //! Minimal reproductions of translator bugs found by the test layers.
 
-use wwt::translate::{build_module, translate_snippet};
+use wwt::{
+    ir::{Function, Term, EAX},
+    translate::{build_module, translate_snippet},
+};
 
 fn translates(code: &[u8]) {
     let cfg = wwt::Config::default();
@@ -57,6 +60,38 @@ fn far_pointer_operands_fault() {
             .validate_all(&wasm)
             .expect("valid module");
     }
+}
+
+/// Large PE functions can contain long chains of nested conditionals.
+#[test]
+fn emits_deep_dominator_tree_on_a_small_stack() {
+    let wasm = std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(|| {
+            let entry = 0x401000;
+            let mut f = Function::new(entry);
+            f.new_block(entry);
+            let exit = f.new_block(entry + 1);
+            let mut current = 0;
+            for i in 0..2048 {
+                let next = f.new_block(entry + 2 + i);
+                f.blocks[current as usize].term = Term::Branch {
+                    cond: EAX,
+                    t: next,
+                    f: exit,
+                };
+                current = next;
+            }
+            f.blocks[current as usize].term = Term::Jump(exit);
+            f.blocks[exit as usize].term = Term::Ret(EAX);
+            build_module(&[f], &wwt::Config::default())
+        })
+        .expect("start codegen thread")
+        .join()
+        .expect("emit nested control flow");
+    wasmparser::Validator::new_with_features(wasmparser::WasmFeatures::all())
+        .validate_all(&wasm)
+        .expect("valid module");
 }
 
 /// A native implementation tried first (`Term::NativeTry`): the module

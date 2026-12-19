@@ -9,14 +9,14 @@ fn run_group(group: &str) {
 
 /// Runs a group optimized and in fast mode, plus the `extra` configurations.
 fn run_group_with(group: &str, extra: &[(&str, wwt::Config)]) {
-    let path = fixture_path(group);
-    if !path.exists() {
-        eprintln!(
-            "no fixtures for {group}; record them with `cargo run -p wwt-testkit --bin record`"
-        );
-        return;
+    let mut fixtures = read_fixtures(&fixture_path(group)).unwrap();
+    if group == "integer" {
+        // The native oracle recorded BMI1/ABM results. BottleShip's i386
+        // profile exposes neither feature and decodes these as BSF/BSR.
+        // BottleShip's wwt-instruction-coverage.test.ts checks those aliases.
+        fixtures
+            .retain(|f| !f.case.form.starts_with("Lzcnt_") && !f.case.form.starts_with("Tzcnt_"));
     }
-    let fixtures = read_fixtures(&path).unwrap();
     let configs = [
         ("optimized", wwt::Config::default()),
         ("fast mode", wwt::Config::fast()),
@@ -30,24 +30,28 @@ fn run_group_with(group: &str, extra: &[(&str, wwt::Config)]) {
     }
 }
 
-#[test]
-fn integer() {
-    run_group("integer");
-}
+mod i386 {
+    use super::run_group;
 
-#[test]
-fn fusion() {
-    run_group("fusion");
-}
+    #[test]
+    fn integer() {
+        run_group("integer");
+    }
 
-#[test]
-fn x87() {
-    run_group("x87");
-}
+    #[test]
+    fn fusion() {
+        run_group("fusion");
+    }
 
-#[test]
-fn sse() {
-    run_group("sse");
+    #[test]
+    fn x87() {
+        run_group("x87");
+    }
+
+    #[test]
+    fn sse() {
+        run_group("sse");
+    }
 }
 
 // x86-64: the executor runs these in the translator's 64-bit mode, also

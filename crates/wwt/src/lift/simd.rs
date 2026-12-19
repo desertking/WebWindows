@@ -694,11 +694,12 @@ impl<'a> Lifter<'a> {
             }
             M::Cvtps2dq | M::Cvttps2dq => {
                 let s = src!(1);
-                let x = if m == M::Cvttps2dq {
-                    self.vun(VUn::F32x4Trunc, s)
-                } else {
-                    self.vround_f32(s)
-                };
+                if m == M::Cvttps2dq {
+                    let out = self.truncating_i32_lanes(s, true);
+                    self.vdst(i, out);
+                    return true;
+                }
+                let x = self.vround_f32(s);
                 let r = self.vun(VUn::I32x4TruncSatF32x4S, x);
                 // Lanes out of range (or NaN) become 0x80000000.
                 let lo = self.splat_f32(-2147483648.0);
@@ -717,11 +718,12 @@ impl<'a> Lifter<'a> {
             }
             M::Cvtpd2dq | M::Cvttpd2dq => {
                 let s = src!(1);
-                let x = if m == M::Cvttpd2dq {
-                    self.vun(VUn::F64x2Trunc, s)
-                } else {
-                    self.vround_f64(s)
-                };
+                if m == M::Cvttpd2dq {
+                    let out = self.truncating_i32_lanes(s, false);
+                    self.vdst(i, out);
+                    return true;
+                }
+                let x = self.vround_f64(s);
                 let r = self.vun(VUn::I32x4TruncSatF64x2SZero, x);
                 let lo = self.splat_f64(-2147483648.0);
                 let hi = self.splat_f64(2147483648.0);
@@ -1152,6 +1154,27 @@ impl<'a> Lifter<'a> {
                 VUn::F64x2Trunc,
             ],
         )
+    }
+
+    fn truncating_i32_lanes(&mut self, input: V, single: bool) -> V {
+        let (limit, indefinite, compare, convert) = if single {
+            (
+                self.splat_f32(2147483648.0),
+                self.splat_f32(-2147483648.0),
+                VBin::F32x4Lt,
+                VUn::I32x4TruncSatF32x4S,
+            )
+        } else {
+            (
+                self.splat_f64(2147483648.0),
+                self.splat_f64(-2147483648.0),
+                VBin::F64x2Lt,
+                VUn::I32x4TruncSatF64x2SZero,
+            )
+        };
+        let valid = self.vbin(compare, input, limit);
+        let safe = self.vblend(valid, input, indefinite);
+        self.vun(convert, safe)
     }
 
     /// f64 (already rounded) to i32 with x86's out-of-range result.

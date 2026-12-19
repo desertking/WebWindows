@@ -218,7 +218,7 @@ fn term_demand(f: &Function, b: usize, d_in: &[[u32; NS]], preempt: &[bool]) -> 
 }
 
 /// One backward pass over block `b`: grows the temporaries' demand in
-/// `temp`, returns what the block reads of the state on entry, and with
+/// `temp`, returns state demand on entry and whether `temp` grew, and with
 /// `rewrite` replaces the operations that reduce to copies.
 fn walk(
     f: &mut Function,
@@ -228,13 +228,18 @@ fn walk(
     x: &Facts,
     temp: &mut [u32],
     rewrite: bool,
-) -> [u32; NS] {
+) -> ([u32; NS], bool) {
     let mut st = term_demand(f, b, d_in, preempt);
-    let read = |st: &mut [u32; NS], temp: &mut [u32], v: V, bits: u32| {
+    // Temporary demand only grows by union. Detect new bits here instead
+    // of scanning every temporary in the function for each block.
+    let mut temp_changed = false;
+    let mut read = |st: &mut [u32; NS], temp: &mut [u32], v: V, bits: u32| {
         if v < NUM_STATE {
             st[v as usize] |= bits;
         } else {
-            temp[v as usize] |= bits;
+            let slot = &mut temp[v as usize];
+            temp_changed |= bits & !*slot != 0;
+            *slot |= bits;
         }
     };
     for u in f.blocks[b].term.uses() {
@@ -288,7 +293,7 @@ fn walk(
             }
         }
     }
-    st
+    (st, temp_changed)
 }
 
 /// Replaces operations whose result is read only in bits they do not
@@ -303,10 +308,8 @@ pub fn demanded_bits(f: &mut Function) {
     loop {
         let mut changed = false;
         for &b in order.iter().rev() {
-            let before: u64 = temp.iter().map(|&t| t.count_ones() as u64).sum();
-            let st = walk(f, b as usize, &d_in, &preempt, &x, &mut temp, false);
-            let after: u64 = temp.iter().map(|&t| t.count_ones() as u64).sum();
-            if st != d_in[b as usize] || after != before {
+            let (st, temp_changed) = walk(f, b as usize, &d_in, &preempt, &x, &mut temp, false);
+            if st != d_in[b as usize] || temp_changed {
                 d_in[b as usize] = st;
                 changed = true;
             }
