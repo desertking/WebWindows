@@ -3358,6 +3358,7 @@ impl<'a> Lifter<'a> {
         } else {
             self.is_zero(ECX)
         };
+        let mut pattern_dispatch = false;
         if !is_cmp
             && !a32
             && matches!(
@@ -3435,6 +3436,7 @@ impl<'a> Lifter<'a> {
                 f: other,
             });
             if let Some(limit) = pattern_limit {
+                pattern_dispatch = true;
                 self.switch_to(other);
                 self.rep_fill_pattern(size, len, limit, fwd, body, done);
             }
@@ -3489,6 +3491,13 @@ impl<'a> Lifter<'a> {
             });
             self.switch_to(back);
             self.terminate(Term::Jump(body));
+        } else if pattern_dispatch {
+            let more = self.bini(BinOp::I32Ne, n, 0);
+            self.terminate(Term::Branch {
+                cond: more,
+                t: body,
+                f: done,
+            });
         } else {
             self.terminate(Term::Jump(head));
         }
